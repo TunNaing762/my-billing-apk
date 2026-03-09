@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D စရိတ်မှတ်တမ်း Pro</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* CSS အပိုင်း - App ၏ အပြင်အဆင်နှင့် အရောင်များကို သတ်မှတ်ခြင်း */
+        :root {
+            --primary: #6C40D9;    /* အဓိက ခရမ်းရောင် */
+            --income: #10b981;     /* ဝင်ငွေအတွက် အစိမ်းရောင် */
+            --expense: #ef4444;    /* ထွက်ငွေအတွက် အနီရောင် */
+            --bg: #E0E5EC;         /* 3D ပေါ်လွင်စေမည့် နောက်ခံမီးခိုးနုရောင် */
+            --shadow-light: #ffffff;
+            --shadow-dark: #a3b1c6;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; font-family: 'Pyidaungsu', sans-serif; }
+
+        body {
+            background-color: var(--bg);
+            margin: 0; padding: 0;
+            height: 100vh; width: 100vw;
+            overflow: hidden; /* Screen အပြည့်သုံးရန် Scroll ပိတ်ထားခြင်း */
+        }
+
+        .app-container { width: 100%; height: 100%; display: flex; flex-direction: column; position: relative; }
+
+        /* အပေါ်ဘား (Header) */
+        .header {
+            height: 60px;
+            display: flex; justify-content: center; align-items: center;
+            font-weight: bold; font-size: 18px; color: var(--primary);
+            flex-shrink: 0;
+        }
+
+        /* စာရင်းများပြသသည့် နေရာ (Scroll ဆွဲ၍ရသောအပိုင်း) */
+        .content-area {
+            flex-grow: 1;
+            overflow-y: auto; 
+            padding: 15px;
+            padding-bottom: 150px;
+        }
+
+        .page { display: none; } /* စာမျက်နှာများကို အစကတည်းက ဖျောက်ထားခြင်း */
+        .page.active { display: block; } /* Active ဖြစ်မှ ပြသခြင်း */
+
+        /* 3D Card ဒီဇိုင်း (Neumorphism စတိုင်) */
+        .card-3d {
+            background: var(--bg);
+            border-radius: 20px; padding: 20px; margin-bottom: 20px;
+            box-shadow: 8px 8px 16px var(--shadow-dark), -8px -8px 16px var(--shadow-light);
+        }
+
+        /* ဝင်ငွေ/ထွက်ငွေ ပြသသည့် အကွက်များ */
+        .balance-container { display: flex; gap: 15px; margin-bottom: 20px; }
+        .bal-box {
+            flex: 1; padding: 15px; border-radius: 15px; text-align: center;
+            box-shadow: inset 4px 4px 8px var(--shadow-dark), inset -4px -4px 8px var(--shadow-light);
+        }
+
+        /* လအလိုက် ရွေးချယ်သည့်ဘား (Month Scroller) */
+        .month-scroller {
+            display: flex; overflow-x: auto; gap: 10px; padding: 10px 0;
+            margin-bottom: 15px; scrollbar-width: none;
+        }
+        .month-item {
+            padding: 8px 20px; border-radius: 20px; background: var(--bg);
+            box-shadow: 4px 4px 8px var(--shadow-dark), -4px -4px 8px var(--shadow-light);
+            cursor: pointer; white-space: nowrap; font-size: 13px;
+        }
+        .month-item.active {
+            box-shadow: inset 3px 3px 6px var(--shadow-dark), inset -3px -3px 6px var(--shadow-light);
+            color: var(--primary); font-weight: bold;
+        }
+
+        /* စာရင်းတစ်ခုချင်းစီ၏ အတန်း ဒီဇိုင်း */
+        .item-row {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 15px; margin-bottom: 10px;
+            background: var(--bg); border-radius: 12px;
+            box-shadow: 4px 4px 8px var(--shadow-dark), -4px -4px 8px var(--shadow-light);
+        }
+        .date-tag { font-size: 10px; color: #888; display: block; }
+
+        /* ဂဏန်းပေါင်းစက် ခလုတ်များနှင့် Display */
+        .calc-display {
+            background: var(--bg); padding: 20px; border-radius: 15px;
+            text-align: right; margin-bottom: 20px; height: 80px;
+            box-shadow: inset 5px 5px 10px var(--shadow-dark), inset -5px -5px 10px var(--shadow-light);
+        }
+        .calc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+        .btn {
+            padding: 18px; border: none; border-radius: 12px; background: var(--bg);
+            font-size: 18px; font-weight: bold; color: var(--primary);
+            box-shadow: 5px 5px 10px var(--shadow-dark), -5px -5px 10px var(--shadow-light);
+        }
+        .btn:active { box-shadow: inset 3px 3px 6px var(--shadow-dark); }
+        .btn-op { color: var(--income); }
+
+        /* အောက်ခြေ မီနူးဘား (Bottom Navigation) */
+        .menu-bar {
+            position: absolute; bottom: 20px; left: 5%; width: 90%; height: 70px;
+            background: var(--bg); border-radius: 35px;
+            display: flex; justify-content: space-around; align-items: center;
+            box-shadow: 10px 10px 20px var(--shadow-dark), -10px -10px 20px var(--shadow-light);
+        }
+        .nav-item { display: flex; flex-direction: column; align-items: center; color: #777; font-size: 18px; }
+        .nav-item span { font-size: 9px; margin-top: 2px; }
+        .nav-item.active { color: var(--primary); }
+
+        /* စာရင်းသွင်းရန် ပေါ်လာမည့်အကွက် (Modal) */
+        #modal {
+            display: none; position: fixed; top:0; left:0; width:100%; height:100%;
+            background: rgba(0,0,0,0.5); z-index: 2000; align-items: center; justify-content: center;
+        }
+        .modal-content { width: 90%; max-width: 350px; }
+        /* Delete Menu အတွက် CSS */
+.more-btn { cursor: pointer; padding: 5px 10px; color: #888; font-size: 18px; }
+.delete-popup {
+    position: absolute; right: 10px; background: white; 
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15); border-radius: 8px; 
+    padding: 8px; z-index: 100; display: none;
+}
+.delete-btn { color: var(--expense); border: none; background: none; font-weight: bold; cursor: pointer; }
+
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <div class="header" id="page-title">ဝင်းသူဇာနွယ်</div>
+
+    <div class="content-area">
+        <div id="home" class="page active">
+            <div class="card-3d" style="text-align: center; padding: 25px; margin-bottom: 20px;">
+                <small style="color: #666;">လက်ရှိလက်ကျန်ငွေ</small>
+                <h1 id="total-net-balance" style="margin: 10px 0; color: var(--primary);">၀ ကျပ်</h1>
+            </div>
+
+            <div class="balance-container">
+                <div class="bal-box">
+                    <small>ဝင်ငွေ (+)</small><br>
+                    <b id="total-in" style="color: var(--income)">၀</b>
+                </div>
+                <div class="bal-box">
+                    <small>ထွက်ငွေ (-)</small><br>
+                    <b id="total-out" style="color: var(--expense)">၀</b>
+                </div>
+            </div>
+            
+            <h4 style="margin: 10px 0;">ယနေ့စာရင်းများ</h4>
+            <div id="today-list"></div> </div>
+
+        <div id="graph" class="page">
+            <div class="card-3d"><canvas id="myChart" style="height:200px"></canvas></div>
+            <div class="card-3d">
+                <h4 id="analysis-title">သုံးသပ်ချက်</h4>
+                <p id="analysis-text" style="font-size: 13px; color: #555;">ဒေတာမလုံလောက်သေးပါ။</p>
+            </div>
+        </div>
+
+        <div id="trans" class="page">
+            <div class="month-scroller" id="month-list"></div> <div id="history-list"></div> </div>
+
+        <div id="calc" class="page">
+            <div class="calc-display">
+                <div id="calc-exp" style="font-size:12px; color:#888; height:20px"></div>
+                <div id="calc-res">0</div>
+            </div>
+            <div class="calc-grid">
+                <button class="btn btn-op" onclick="c_clr()">C</button>
+                <button class="btn btn-op" onclick="c_in('/')">÷</button>
+                <button class="btn btn-op" onclick="c_in('*')">×</button>
+                <button class="btn btn-op" onclick="c_del()">⌫</button>
+                <button class="btn" onclick="c_in('7')">7</button>
+                <button class="btn" onclick="c_in('8')">8</button>
+                <button class="btn" onclick="c_in('9')">9</button>
+                <button class="btn btn-op" onclick="c_in('-')">-</button>
+                <button class="btn" onclick="c_in('4')">4</button>
+                <button class="btn" onclick="c_in('5')">5</button>
+                <button class="btn" onclick="c_in('6')">6</button>
+                <button class="btn btn-op" onclick="c_in('+')">+</button>
+                <button class="btn" onclick="c_in('1')">1</button>
+                <button class="btn" onclick="c_in('2')">2</button>
+                <button class="btn" onclick="c_in('3')">3</button>
+                <button class="btn btn-op" onclick="c_res()">=</button>
+                <button class="btn" style="grid-column: span 2" onclick="c_in('0')">0</button>
+                <button class="btn" onclick="c_in('.')">.</button>
+                <button class="btn" onclick="saveFromCalc()" style="font-size:12px; color:var(--income)">သိမ်း</button>
+            </div>
+        </div>
+    </div>
+
+<div id="modal">
+    <div class="modal-content card-3d">
+        <h3 style="text-align:center">စာရင်းအသစ်</h3>
+        
+        <input type="text" id="in-name" placeholder="အကြောင်းအရာ" style="width:100%; padding:12px; margin-bottom:10px; border-radius:10px; border:none; background:#f0f2f5;">
+        
+        <input type="date" id="in-date" style="width:100%; padding:12px; margin-bottom:10px; border-radius:10px; border:none; background:#f0f2f5; color:#555;">
+        
+        <input type="number" id="in-amt" placeholder="ပမာဏ" style="width:100%; padding:12px; margin-bottom:15px; border-radius:10px; border:none; background:#f0f2f5;">
+        
+        <div style="display:flex; gap:10px;">
+            <button onclick="saveItem('in')" style="flex:1; padding:12px; background:var(--income); color:white; border:none; border-radius:10px;">ဝင်ငွေ</button>
+            <button onclick="saveItem('out')" style="flex:1; padding:12px; background:var(--expense); color:white; border:none; border-radius:10px;">ထွက်ငွေ</button>
+        </div>
+        <button onclick="closeModal()" style="width:100%; margin-top:10px; background:none; border:none; color:#888;">ပယ်ဖျက်မည်</button>
+    </div>
+</div>
+
+
+    <div class="menu-bar">
+        <div class="nav-item active" onclick="showP('home','ပင်မ',this)">🏠<span>ပင်မ</span></div>
+        <div class="nav-item" onclick="showP('graph','အစီရင်ခံစာ',this)">📊<span>အစီရင်ခံ</span></div>
+        <div class="nav-item" onclick="showP('trans','မှတ်တမ်း',this)">🔄<span>မှတ်တမ်း</span></div>
+        <div class="nav-item" onclick="showP('calc','ဂဏန်းပေါင်းစက်',this)">🔢<span>တွက်ချက်</span></div>
+    </div>
+    
+    <button onclick="openModal()" style="position:absolute; bottom:100px; right:20px; width:55px; height:55px; border-radius:50%; border:none; background:var(--primary); color:white; font-size:24px; box-shadow:0 5px 15px rgba(0,0,0,0.3);">+</button>
+</div>
+<script>
+    /* JavaScript အပိုင်း - App ၏ အလုပ်လုပ်ပုံကို ထိန်းချုပ်ခြင်း */
+
+    // LocalStorage မှ ဒေတာများကို ယူခြင်း
+    let db = JSON.parse(localStorage.getItem('billing_db')) || [];
+    const months = ["ဇန်နဝါရီ","ဖေဖော်ဝါရီ","မတ်","ဧပြီ","မေ","ဇွန်","ဇူလိုင်","သြဂုတ်","စက်တင်ဘာ","အောက်တိုဘာ","နိုဝင်ဘာ","ဒီဇင်ဘာ"];
+    let currentMonth = new Date().getMonth();
+
+    // စာမျက်နှာများ အကူးအပြောင်းလုပ်သည့် Function
+    function showP(id, t, el) {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        document.getElementById('page-title').innerText = t;
+        document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+        el.classList.add('active');
+        if(id === 'graph') renderAnalysis();
+        if(id === 'trans') renderHistory();
+        renderHome();
+    }
+
+    // Modal ဖွင့်/ပိတ် Function များ
+    function openModal() { 
+        document.getElementById('modal').style.display = 'flex'; 
+        const today = new Date().toISOString().split('T')[0];
+        if(document.getElementById('in-date')) {
+            document.getElementById('in-date').value = today;
+        }
+    }
+    function closeModal() { document.getElementById('modal').style.display = 'none'; }
+
+    // စာရင်းအသစ် သိမ်းဆည်းခြင်း
+    function saveItem(type) {
+        const name = document.getElementById('in-name').value;
+        const amt = parseFloat(document.getElementById('in-amt').value);
+        const dateInput = document.getElementById('in-date');
+        const selectedDate = dateInput ? dateInput.value : new Date().toISOString();
+
+        if(!name || !amt || !selectedDate) return alert("ဖြည့်စွက်ပါ");
+        
+        db.push({ 
+            id: Date.now(), 
+            name, 
+            amt, 
+            type, 
+            date: new Date(selectedDate).toISOString() 
+        });
+        
+        localStorage.setItem('billing_db', JSON.stringify(db));
+        document.getElementById('in-name').value = '';
+        document.getElementById('in-amt').value = '';
+        closeModal();
+        renderHome();
+    }
+
+    // ၁။ ပင်မစာမျက်နှာ (တစ်လတစ်ဖြတ် စနစ်ဖြင့် ပြင်ဆင်ထားသည်)
+    function renderHome() {
+        const now = new Date();
+        const todayStr = now.toLocaleDateString();
+        const thisMonth = now.getMonth();
+        const thisYear = now.getFullYear();
+
+        // ယနေ့စာရင်းများ
+        const todayData = db.filter(i => new Date(i.date).toLocaleDateString() === todayStr);
+        
+        // ဒီလအတွက် စာရင်းများ (တစ်လတစ်ဖြတ် တွက်ချက်ရန်)
+        const thisMonthData = db.filter(i => {
+            const d = new Date(i.date);
+            return d.getMonth() === thisMonth && d.getFullYear() === thisYear;
+        });
+
+        let win = 0, htwat = 0;
+        const list = document.getElementById('today-list');
+        list.innerHTML = '';
+        
+        // ဒီလအတွင်း ဒေတာကိုသာ ပေါင်းမည်
+        thisMonthData.forEach(i => { 
+            if(i.type === 'in') win += i.amt; 
+            else htwat += i.amt; 
+        });
+
+        let netBalance = win - htwat;
+        document.getElementById('total-in').innerText = win.toLocaleString();
+        document.getElementById('total-out').innerText = htwat.toLocaleString();
+        
+        const balanceEl = document.getElementById('total-net-balance');
+        if(balanceEl) {
+            balanceEl.innerText = netBalance.toLocaleString() + " ကျပ်";
+            balanceEl.style.color = netBalance < 0 ? '#ef4444' : '#6C40D9';
+        }
+
+        // ယနေ့စာရင်းများ ပြသခြင်း
+        if(todayData.length === 0) {
+            list.innerHTML = '<p style="text-align:center; color:#888; font-size:12px; padding:20px;">ယနေ့အတွက် စာရင်းမရှိသေးပါ။</p>';
+        } else {
+            todayData.reverse().forEach(i => {
+                list.innerHTML += `
+                <div class="item-row" style="position:relative;">
+                    <div>
+                        <b>${i.name}</b>
+                        <span class="date-tag">${new Date(i.date).toLocaleTimeString()}</span>
+                    </div>
+                    <div style="display:flex; align-items:center;">
+                        <b style="color:${i.type==='in'?'#10b981':'#ef4444'}; margin-right:10px;">
+                            ${i.type==='in'?'+':'-'}${i.amt.toLocaleString()}
+                        </b>
+                        <div class="more-btn" onclick="toggleDelete(${i.id})">⋮</div>
+                        <div id="del-${i.id}" class="delete-popup">
+                            <button class="delete-btn" onclick="deleteItem(${i.id})">ဖျက်ရန်</button>
+                        </div>
+                    </div>
+                </div>`;
+            });
+        }
+    }
+
+    // ၂။ မှတ်တမ်းစာမျက်နှာ (လအလိုက် စုစည်းမှုနှင့် ဖျက်ရန်စနစ်ပါဝင်သည်)
+    function renderHistory() {
+        const mList = document.getElementById('month-list');
+        mList.innerHTML = '';
+        months.forEach((m, i) => {
+            mList.innerHTML += `<div class="month-item ${i===currentMonth?'active':''}" onclick="currentMonth=${i};renderHistory()">${m}</div>`;
+        });
+
+        const hList = document.getElementById('history-list');
+        hList.innerHTML = '';
+        const filtered = db.filter(i => new Date(i.date).getMonth() === currentMonth);
+        
+        if(filtered.length === 0) {
+            hList.innerHTML = '<div style="text-align:center; color:#888; padding:20px;">ဤလအတွက် မှတ်တမ်းမရှိပါ။</div>';
+        } else {
+            filtered.sort((a,b) => new Date(b.date) - new Date(a.date)).forEach(i => {
+                hList.innerHTML += `
+                <div class="item-row" style="position:relative;">
+                    <div>
+                        <b>${i.name}</b>
+                        <span class="date-tag">${new Date(i.date).toLocaleDateString()}</span>
+                    </div>
+                    <div style="display:flex; align-items:center;">
+                        <b style="color:${i.type==='in'?'#10b981':'#ef4444'}; margin-right:10px;">
+                            ${i.amt.toLocaleString()}
+                        </b>
+                        <div class="more-btn" onclick="toggleDelete(${i.id})">⋮</div>
+                        <div id="del-${i.id}" class="delete-popup">
+                            <button class="delete-btn" onclick="deleteItem(${i.id})">ဖျက်ရန်</button>
+                        </div>
+                    </div>
+                </div>`;
+            });
+        }
+    }
+
+    // ၃။ ဖျက်ရန်စနစ်နှင့် အထွေထွေလုပ်ဆောင်ချက်များ
+    function toggleDelete(id) {
+        const el = document.getElementById(`del-${id}`);
+        const isVisible = el.style.display === 'block';
+        document.querySelectorAll('.delete-popup').forEach(p => p.style.display = 'none');
+        el.style.display = isVisible ? 'none' : 'block';
+    }
+
+    function deleteItem(id) {
+        if(confirm("ဤစာရင်းကို ဖျက်ရန် သေချာပါသလား?")) {
+            db = db.filter(item => item.id !== id);
+            localStorage.setItem('billing_db', JSON.stringify(db));
+            renderHome();
+            if(document.getElementById('trans').classList.contains('active')) renderHistory();
+        }
+    }
+
+    window.onclick = function(event) {
+        if (!event.target.matches('.more-btn')) {
+            document.querySelectorAll('.delete-popup').forEach(p => p.style.display = 'none');
+        }
+    }
+
+    // အစီရင်ခံစာ (Graph)
+    function renderAnalysis() {
+        const weekAgo = new Date(); weekAgo.setDate(weekAgo.getDate() - 7);
+        const lastWeekOut = db.filter(i => new Date(i.date) > weekAgo && i.type === 'out');
+        const lastWeekIn = db.filter(i => new Date(i.date) > weekAgo && i.type === 'in');
+        
+        const totalOut = lastWeekOut.reduce((a,b) => a + b.amt, 0);
+        const totalIn = lastWeekIn.reduce((a,b) => a + b.amt, 0);
+        
+        document.getElementById('analysis-text').innerText = `လွန်ခဲ့သော ၇ ရက်အတွင်း စုစုပေါင်း အသုံးစရိတ်မှာ ${totalOut.toLocaleString()} ကျပ် ဖြစ်ပါသည်။`;
+        
+        const ctx = document.getElementById('myChart').getContext('2d');
+        if(window.chart) window.chart.destroy();
+        window.chart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: ['ဝင်ငွေ', 'ထွက်ငွေ'],
+                datasets: [{ data: [totalIn || 1, totalOut], backgroundColor: ['#10b981', '#ef4444'] }]
+            },
+            options: { cutout: '70%', plugins: { legend: { position: 'bottom' } } }
+        });
+    }
+
+    // ဂဏန်းပေါင်းစက်
+    let exp = "";
+    function c_in(v) { exp += v; document.getElementById('calc-res').innerText = exp; }
+    function c_clr() { exp = ""; document.getElementById('calc-res').innerText = "0"; document.getElementById('calc-exp').innerText = ""; }
+    function c_del() { exp = exp.slice(0,-1); document.getElementById('calc-res').innerText = exp || "0"; }
+    function c_res() { 
+        try { 
+            let r = eval(exp); 
+            document.getElementById('calc-exp').innerText = exp + " =";
+            document.getElementById('calc-res').innerText = r;
+            exp = r.toString();
+        } catch { alert("အမှားပါနေပါသည်"); }
+    }
+    function saveFromCalc() {
+        const val = document.getElementById('calc-res').innerText;
+        document.getElementById('in-amt').value = val;
+        openModal();
+    }
+
+    window.onload = renderHome;
+</script>
+
+
+
+</body>
+</html>
